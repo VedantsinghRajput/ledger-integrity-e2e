@@ -14,10 +14,10 @@ export default defineConfig({
   // Retry only in CI so flaky tests are visible locally
   // One retry only: each retry re-registers a customer, and extra requests feed the rate limit
   retries: isCI ? 1 : 0,
-  // Keep load on the public demo server polite: ParaBank's Cloudflare rate limit
-  // (Error 1015) kicked in mid-run with 3 local workers and with 3 browsers x 2 workers
-  // on CI. See FLAKY_TESTS.md.
-  workers: 1,
+  // Locally we test the shared public demo, whose Cloudflare rate limit (Error 1015)
+  // kicked in with 3 workers, so stay at 1. CI tests its own private ParaBank container,
+  // so it can use 2. See FLAKY_TESTS.md.
+  workers: isCI ? 2 : 1,
 
   reporter: isCI
     ? [['github'], ['html', { open: 'never' }], ['junit', { outputFile: 'test-results/junit.xml' }]]

@@ -16,11 +16,20 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false # one browser failing should not cancel the others
-      # Run browsers one after another: ParaBank is a shared public demo that rate-limits
-      # (Cloudflare Error 1015) when 3 browsers hit it at once. See FLAKY_TESTS.md.
-      max-parallel: 1
       matrix:
         browser: [chromium, firefox, webkit]
+
+    # CI tests a private copy of ParaBank (Parasoft's official Docker image) instead of the
+    # shared public demo, which rate-limits GitHub's runners (Cloudflare Error 1015).
+    # Each browser job gets its own fresh copy. See FLAKY_TESTS.md #3.
+    services:
+      parabank:
+        image: parasoft/parabank:latest
+        ports:
+          - 8080:8080
+
+    env:
+      BASE_URL: http://localhost:8080/parabank/
 
     steps:
       - uses: actions/checkout@v4
@@ -38,6 +47,15 @@ jobs:
 
       - name: Install Playwright browser
         run: npx playwright install --with-deps ${{ matrix.browser }}
+
+      # The app server inside the container takes a little while to start
+      - name: Wait for ParaBank to be ready
+        run: |
+          for i in $(seq 1 60); do
+            if curl -sf "${BASE_URL}index.htm" > /dev/null; then echo "ParaBank is up"; exit 0; fi
+            sleep 5
+          done
+          echo "ParaBank did not start in time"; exit 1
 
       # Pull requests run the fast smoke suite; pushes and nightly run everything
       - name: Run tests

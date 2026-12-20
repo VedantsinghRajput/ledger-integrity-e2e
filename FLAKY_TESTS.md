@@ -100,7 +100,8 @@ twice, and every retry registers a new customer, which added even more requests.
 
 - Run the browsers one after another (`max-parallel: 1` in the workflow).
 - Use 1 worker everywhere, and retry a failed test once instead of twice.
-- _Result of the next CI run: (to be filled in)_
+- **Result:** still failed. Chromium failed 8 tests and Firefox 4, with the same timeouts, even with
+  one test at a time. Slowing down was not enough (see #3).
 
 ### Lessons
 
@@ -108,3 +109,39 @@ twice, and every retry registers a new customer, which added even more requests.
   because the setting was only changed locally.
 - **Retries can make an environment problem worse.** Each retry re-runs registration, so against a
   rate-limited site it adds more load instead of rescuing the test.
+
+---
+
+## 3. CI was still rate-limited after slowing down, so CI now tests its own copy of the app
+
+**Date found:** 2026-12-20
+**Classification:** Environment
+
+### Symptom
+
+After #2, the CI run used 1 worker and ran the browsers one at a time, but the Transfer and Bill Pay
+tests still failed with the same timeouts.
+
+### Root cause
+
+The rate limit is applied per IP address, and GitHub's runners share IP addresses with many other
+projects, some of which presumably also test the popular ParaBank demo. So our runs start close to
+the limit, and no amount of slowing down on our side makes them reliable. A test suite should not
+depend on a shared public site that it does not control.
+
+### Fix
+
+CI now runs Parasoft's official ParaBank Docker image (`parasoft/parabank`) as a GitHub Actions
+**service container** and points the tests at it with `BASE_URL=http://localhost:8080/parabank/`.
+A workflow step waits until the app answers before the tests start. Each browser job gets its own
+fresh copy, so there is no rate limit and no other people's data, and the browsers can run in
+parallel again. Local runs still test the live public site.
+
+- _Result of the next CI run: (to be filled in)_
+
+### Lessons
+
+- **Isolate CI from environments you don't control.** Running the system under test in a container
+  makes CI results depend on the code, not on someone else's server.
+- **The same suite can target different environments** through configuration (`BASE_URL`), with no
+  change to the tests themselves.
