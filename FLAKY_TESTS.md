@@ -137,7 +137,8 @@ A workflow step waits until the app answers before the tests start. Each browser
 fresh copy, so there is no rate limit and no other people's data, and the browsers can run in
 parallel again. Local runs still test the live public site.
 
-- _Result of the next CI run: (to be filled in)_
+- **Result:** the rate limit was gone. Each browser ran in under a minute, and 20 of 22 tests passed
+  in all 3 browsers. The remaining 2 failures are a different problem (see #4).
 
 ### Lessons
 
@@ -145,3 +146,38 @@ parallel again. Local runs still test the live public site.
   makes CI results depend on the code, not on someone else's server.
 - **The same suite can target different environments** through configuration (`BASE_URL`), with no
   change to the tests themselves.
+
+---
+
+## 4. First registrations on a fresh ParaBank container returned "Error!"
+
+**Date found:** 2026-12-20
+**Classification:** Environment or app (not yet certain which)
+
+### Symptom
+
+In the first CI run against the container, 20 of 22 tests passed in every browser. The 2 failures
+were the first two tests to start (the Open Account tests), and both failed on their retry too.
+Registration showed ParaBank's generic `Error!` page instead of `Welcome <username>`. Every later
+registration in the same run worked.
+
+### Possible causes
+
+1. **Cold start:** the app was answering its home page but was not fully ready to handle its first
+   registrations.
+2. **Simultaneous registration:** with 2 workers, the first two registrations (and their retries)
+   started at the same moment. ParaBank may not handle two new customers being created at once.
+
+### Fix
+
+- A warm-up step after the app starts initialises the database and loads the main pages once.
+- One worker on CI, so no two registrations ever happen at the same time. The 3 browsers still run
+  in parallel, each against its own container, and each takes only about a minute.
+- _Result of the next CI run: (to be filled in)_
+
+### Lessons
+
+- **A fresh environment is not the same as a warm one.** "The server answers" does not mean
+  "the server is ready".
+- **Concurrency is a test condition too.** If simultaneous sign-ups really break ParaBank, that is
+  an app defect worth its own test.
