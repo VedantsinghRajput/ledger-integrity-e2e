@@ -173,7 +173,9 @@ registration in the same run worked.
 - A warm-up step after the app starts initialises the database and loads the main pages once.
 - One worker on CI, so no two registrations ever happen at the same time. The 3 browsers still run
   in parallel, each against its own container, and each takes only about a minute.
-- _Result of the next CI run: (to be filled in)_
+- **Result:** CI went green. All 22 tests passed in Chromium, Firefox and WebKit, and each browser job
+  took about 1 to 1.5 minutes. Both changes went in together, so it is still unknown which cause was
+  the real one. Testing simultaneous sign-ups directly would answer that.
 
 ### Lessons
 
