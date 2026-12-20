@@ -16,6 +16,9 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false # one browser failing should not cancel the others
+      # Run browsers one after another: ParaBank is a shared public demo that rate-limits
+      # (Cloudflare Error 1015) when 3 browsers hit it at once. See FLAKY_TESTS.md.
+      max-parallel: 1
       matrix:
         browser: [chromium, firefox, webkit]
 

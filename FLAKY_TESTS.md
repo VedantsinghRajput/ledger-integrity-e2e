@@ -65,7 +65,7 @@ demo site that limits how fast one client can send requests.
   changes to test code or selectors. (The overdraft test failed as expected because it is marked
   `test.fail()`, so Playwright counts it as a pass.) This confirms the original failures came from the
   environment, not from the tests.
-- _Planned permanent change: (to be filled in, e.g. lower local `workers` in `playwright.config.ts`)_
+- **Permanent change:** `workers` is now 1 in `playwright.config.ts`.
 
 ### Lessons
 
@@ -75,3 +75,36 @@ demo site that limits how fast one client can send requests.
   also multiply the load on the system under test. Against a public demo, fewer workers are safer.
 - **Many tests failing at once, late in a run, with the same symptom** usually points to the
   environment rather than to the individual tests.
+
+---
+
+## 2. The same rate limit returned in the first GitHub Actions run
+
+**Date found:** 2026-12-20
+**Browsers:** Chromium, Firefox, WebKit (CI)
+**Classification:** Environment (same root cause as #1, in a different place)
+
+### Symptom
+
+The first CI run failed in all 3 browsers. Login, registration and Open Account tests passed. The
+Transfer and Bill Pay tests failed with the same "registration form never appeared" timeouts as #1:
+8 failed in Chromium, 6 in Firefox and 6 in WebKit.
+
+### Root cause
+
+The fix for #1 (fewer workers) only covered local runs. CI still ran 3 browsers at the same time
+with 2 workers each, so 6 test processes hit ParaBank at once. Each failed test was also retried
+twice, and every retry registers a new customer, which added even more requests.
+
+### Fix
+
+- Run the browsers one after another (`max-parallel: 1` in the workflow).
+- Use 1 worker everywhere, and retry a failed test once instead of twice.
+- _Result of the next CI run: (to be filled in)_
+
+### Lessons
+
+- **A fix that only covers one environment is not finished.** The same cause came back in CI
+  because the setting was only changed locally.
+- **Retries can make an environment problem worse.** Each retry re-runs registration, so against a
+  rate-limited site it adds more load instead of rescuing the test.

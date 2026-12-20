@@ -12,10 +12,12 @@ export default defineConfig({
   // Fail the CI build if someone accidentally commits test.only
   forbidOnly: isCI,
   // Retry only in CI so flaky tests are visible locally
-  retries: isCI ? 2 : 0,
-  // Keep load on the public demo server polite: with 3 local workers ParaBank's
-  // Cloudflare rate limit (Error 1015) kicked in mid-run. See FLAKY_TESTS.md #1.
-  workers: isCI ? 2 : 1,
+  // One retry only: each retry re-registers a customer, and extra requests feed the rate limit
+  retries: isCI ? 1 : 0,
+  // Keep load on the public demo server polite: ParaBank's Cloudflare rate limit
+  // (Error 1015) kicked in mid-run with 3 local workers and with 3 browsers x 2 workers
+  // on CI. See FLAKY_TESTS.md.
+  workers: 1,
 
   reporter: isCI
     ? [['github'], ['html', { open: 'never' }], ['junit', { outputFile: 'test-results/junit.xml' }]]
