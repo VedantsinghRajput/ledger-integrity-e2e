@@ -28,9 +28,25 @@ payments), with positive, negative and validation cases, on **Chromium, Firefox 
 | Login | Valid login, wrong password, unknown user, empty-field cases (data-driven), logout |
 | Accounts | Open SAVINGS / CHECKING account, overview "Total" equals sum of balances |
 | Transfers | Confirmation details, **balances move exactly to the cent** for multiple amounts, total money conserved, overdraft rule (known defect) |
-| Bill Pay | Successful payment and balance reduced, empty-form validation, account-number mismatch |
+| Bill Pay | Successful payment and balance reduced, empty-form validation, account-number mismatch, non-numeric / zero / negative amounts, special characters in payee names, double-click duplicate submission |
+| Session | Expired session (cookie cleared) exposes no account data on protected pages |
 
-22 scenarios × 3 browsers = **66 test runs**.
+30 scenarios × 3 browsers = **90 test runs**.
+
+## Defects found
+
+Each one has a test that asserts the *correct* behaviour, marked `test.fail()` with a `known-defect`
+annotation, so the suite stays green while the bug is on record.
+
+| Defect | Impact |
+|---|---|
+| A bill payment of **-$25.00 is accepted and adds $25.00** to the paying account | A customer can create money |
+| **Double-clicking "Send Payment"** submits two payments | Customer is charged twice |
+| A transfer **larger than the balance** is accepted | Accounts can be overdrawn with no limit |
+| A **$0.00** bill payment is accepted as "complete" | Meaningless transactions in the history |
+
+Also observed: an expired session shows "An internal error has occurred" instead of sending the user
+to the login page. No data leaks, but it's a poor experience.
 
 ## Project structure
 

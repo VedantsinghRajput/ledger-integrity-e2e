@@ -183,3 +183,34 @@ registration in the same run worked.
   "the server is ready".
 - **Concurrency is a test condition too.** If simultaneous sign-ups really break ParaBank, that is
   an app defect worth its own test.
+
+---
+
+## 5. A known-defect test "unexpectedly passed" because it checked too early
+
+**Date found:** 2026-12-20 (caught before the test was committed)
+**Classification:** Test (a bug in the test itself)
+
+### Symptom
+
+The new test "a zero amount should be rejected" is marked `test.fail()`, because ParaBank accepts
+$0.00 payments. Playwright reported it as **"Expected to fail, but passed"**.
+
+### Root cause
+
+The test asserted `expect(resultTitle).toBeHidden()` right after clicking "Send Payment". ParaBank
+shows the result through an AJAX call, so for a moment after the click the result is still hidden.
+A "hidden" check passes immediately, before the app has answered. The test was checking nothing.
+
+### Fix
+
+First wait until the app has answered, meaning either the result or a validation error is visible.
+Then check that the result is hidden. After the fix, the test fails for the right reason: the result
+title is visible and says "Bill Payment Complete".
+
+### Lessons
+
+- **Negative assertions ("not visible", "not shown") can pass too early.** Always wait for proof
+  that the app has responded first.
+- **`test.fail()` hides how a test fails.** Check *why* a known-defect test fails, or it may be
+  failing (or passing) for the wrong reason. The other known-defect tests were checked the same way.

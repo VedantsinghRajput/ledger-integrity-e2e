@@ -14,6 +14,7 @@ export class BillPayPage extends BasePage {
   readonly payeeNameError: Locator;
   readonly accountMismatchError: Locator;
   readonly amountEmptyError: Locator;
+  readonly amountInvalidError: Locator;
 
   constructor(page: Page) {
     super(page);
@@ -28,6 +29,7 @@ export class BillPayPage extends BasePage {
     this.payeeNameError = page.locator('#validationModel-name');
     this.accountMismatchError = page.locator('#validationModel-verifyAccount-mismatch');
     this.amountEmptyError = page.locator('#validationModel-amount-empty');
+    this.amountInvalidError = page.locator('#validationModel-amount-invalid');
   }
 
   private payeeField(name: string): Locator {

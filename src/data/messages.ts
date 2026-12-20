@@ -27,5 +27,9 @@ export const Messages = {
     payeeNameRequired: 'Payee name is required.',
     accountMismatch: 'The account numbers do not match.',
     amountRequired: 'The amount cannot be empty.',
+    amountInvalid: 'Please enter a valid amount.',
+  },
+  general: {
+    internalError: 'Error!',
   },
 } as const;
