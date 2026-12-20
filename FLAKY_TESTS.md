@@ -1,0 +1,77 @@
+# Flaky and failing tests log
+
+This file records test failures that were investigated, what caused them, and how they were fixed.
+For each one, the cause is classified as **app**, **test**, **test data**, or **environment**.
+
+---
+
+## 1. Transfer Funds and Bill Pay tests failed in the first run against the live site
+
+**Date found:** 2026-12-20
+**Browser:** Chromium (local run, `npm run test:chromium`)
+**Classification:** Environment (the target site rate-limited the test run)
+
+### Symptom
+
+In the first full run against the live ParaBank site, 14 of 22 tests passed and 8 failed:
+
+- all 3 Bill Pay tests (`tests/billpay/bill-pay.spec.ts`)
+- all 5 Transfer Funds tests (`tests/transfers/transfer-funds.spec.ts`)
+
+The errors looked like broken selectors, for example:
+
+```
+TimeoutError: locator.fill: Timeout 15000ms exceeded.
+  - waiting for locator('input[name="customer.firstName"]')
+```
+
+and
+
+```
+TimeoutError: locator.fill: Timeout 15000ms exceeded.
+  - waiting for locator('form[name="login"]').locator('input[name="username"]')
+```
+
+The registration and login selectors had just passed in the same run, so a selector bug was unlikely.
+
+### Investigation
+
+Playwright saves an `error-context.md` page snapshot, a screenshot and a video for every failed test
+(in `test-results/`). The snapshot for every one of the 8 failures showed the same page:
+
+> Error 1015 — You are being rate limited
+
+This is a Cloudflare page in front of `parabank.parasoft.com`. The site had temporarily blocked our
+IP address. A direct request to the site a few minutes later returned HTTP `429 Too Many Requests`,
+which confirmed it.
+
+### Root cause
+
+The suite ran with **3 parallel workers**. The `customer` fixture is worker-scoped, so each worker
+registers a brand-new customer before its tests run, and then every test logs in and moves through
+several pages. The auth and account tests ran first, and the Transfer and Bill Pay tests were
+scheduled last. By the time those last tests started, the run had sent enough requests in about
+one minute to trip the site's rate limit. So the failures depended on test order and timing, not
+on the tests themselves.
+
+The test code and the app were working. The failure came from the **environment**: a shared public
+demo site that limits how fast one client can send requests.
+
+### Fix
+
+- Rerun the affected specs with a single worker after the block clears:
+  `npx playwright test --project=chromium --workers=1 tests/transfers tests/billpay`
+- **Result of the rerun (2026-12-20):** all 8 tests passed with 1 worker in 56 seconds, with no
+  changes to test code or selectors. (The overdraft test failed as expected because it is marked
+  `test.fail()`, so Playwright counts it as a pass.) This confirms the original failures came from the
+  environment, not from the tests.
+- _Planned permanent change: (to be filled in, e.g. lower local `workers` in `playwright.config.ts`)_
+
+### Lessons
+
+- **Read the failure evidence before changing selectors.** The timeout message pointed at a
+  selector, but the page snapshot showed the real cause in seconds.
+- **Parallelism has a cost on shared environments.** More workers make a suite faster, but they
+  also multiply the load on the system under test. Against a public demo, fewer workers are safer.
+- **Many tests failing at once, late in a run, with the same symptom** usually points to the
+  environment rather than to the individual tests.

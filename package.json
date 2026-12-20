@@ -1,0 +1,23 @@
+{
+  "name": "ledger-integrity-e2e",
+  "version": "1.0.0",
+  "description": "Playwright + TypeScript E2E automation framework for a demo banking app (ParaBank)",
+  "private": true,
+  "scripts": {
+    "test": "playwright test",
+    "test:smoke": "playwright test --grep @smoke",
+    "test:regression": "playwright test --grep @regression",
+    "test:chromium": "playwright test --project=chromium",
+    "test:headed": "playwright test --project=chromium --headed",
+    "test:ui": "playwright test --ui",
+    "test:debug": "playwright test --project=chromium --debug",
+    "report": "playwright show-report",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@faker-js/faker": "^10.6.0",
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^22.10.0",
+    "typescript": "^5.9.3"
+  }
+}
