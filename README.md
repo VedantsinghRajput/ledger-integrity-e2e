@@ -1,7 +1,7 @@
 # Ledger Integrity E2E
 
 ![Playwright](https://img.shields.io/badge/Playwright-TypeScript-2EAD33?logo=playwright)
-![CI](https://github.com/VedantsinghRajput/ledger-integrity-e2e/actions/workflows/playwright.yml/badge.svg)
+[![CI](https://github.com/VedantsinghRajput/ledger-integrity-e2e/actions/workflows/playwright.yml/badge.svg)](https://github.com/VedantsinghRajput/ledger-integrity-e2e/actions/workflows/playwright.yml)
 
 End-to-end tests that check a banking app gets the **money right**, not just that its pages load.
 Built with **Playwright + TypeScript** and the **Page Object Model**, and run against
@@ -18,7 +18,9 @@ Most UI test suites stop at "the confirmation message appeared". This one also c
 
 It also covers the critical journeys (registration, login, opening accounts, transfers, bill
 payments), with positive, negative and validation cases, on **Chromium, Firefox and WebKit** and in
-**GitHub Actions CI**. Investigated failures are written up in [FLAKY_TESTS.md](FLAKY_TESTS.md).
+**GitHub Actions CI**. A separate **API layer** tests ParaBank's REST service directly, and a
+**SQL layer** loads the ledger into SQLite and reconciles it with queries. Investigated failures are
+written up in [FLAKY_TESTS.md](FLAKY_TESTS.md), and every CI result is recorded in [METRICS.md](METRICS.md).
 
 ## What is covered
 
@@ -30,8 +32,34 @@ payments), with positive, negative and validation cases, on **Chromium, Firefox 
 | Transfers | Confirmation details, **balances move exactly to the cent** for multiple amounts, total money conserved, overdraft rule (known defect) |
 | Bill Pay | Successful payment and balance reduced, empty-form validation, account-number mismatch, non-numeric / zero / negative amounts, special characters in payee names, double-click duplicate submission |
 | Session | Expired session (cookie cleared) exposes no account data on protected pages |
+| REST API | Login (valid, wrong password), accounts of a new customer, unknown account, transfer moves the exact cents, transfer to unknown account moves nothing, negative amount (known defect) |
+| SQL ledger | After several transfers: balance changes equal the transactions recorded, total money conserved, every debit has a matching credit, every balance explained by its full history (known defect) |
 
-30 scenarios × 3 browsers = **90 test runs**.
+30 UI scenarios × 3 browsers + 10 API/SQL tests = **100 tests per CI run**, all green in
+[run 50808932394](https://github.com/VedantsinghRajput/ledger-integrity-e2e/actions/runs/50808932394).
+
+## API and SQL layer
+
+The `api` Playwright project runs without a browser:
+
+- `src/api/ParaBankApi.ts` is a small client for `/services/bank/...` built on Playwright's `request`
+  fixture. A fresh customer is registered per worker by posting the sign-up form (ParaBank has no
+  REST sign-up), which takes milliseconds instead of a browser session.
+- `src/db/LedgerDb.ts` copies the customer's accounts and transactions into an **in-memory SQLite**
+  database (`node:sqlite`, built into Node 22, nothing to install), with amounts as `INTEGER` cents.
+- The money rules are SQL queries, for example the double-entry check:
+
+```sql
+SELECT amount_cents, date_ms,
+       SUM(CASE WHEN type = 'Debit'  AND description = 'Funds Transfer Sent'     THEN 1 ELSE 0 END) AS sent,
+       SUM(CASE WHEN type = 'Credit' AND description = 'Funds Transfer Received' THEN 1 ELSE 0 END) AS received
+FROM transactions
+WHERE description IN ('Funds Transfer Sent', 'Funds Transfer Received')
+GROUP BY amount_cents, date_ms
+HAVING sent <> received;   -- any row returned is a transfer with a missing half
+```
+
+Each query was first run on hand-made bad data to confirm it does report problems (FLAKY_TESTS.md #6).
 
 ## Defects found
 
@@ -44,6 +72,8 @@ annotation, so the suite stays green while the bug is on record.
 | **Double-clicking "Send Payment"** submits two payments | Customer is charged twice |
 | A transfer **larger than the balance** is accepted | Accounts can be overdrawn with no limit |
 | A **$0.00** bill payment is accepted as "complete" | Meaningless transactions in the history |
+| The transfer **API accepts amount=-5.00** and moves money the wrong way | Same class of bug as the negative bill payment, reachable without the UI |
+| A new customer's **opening deposit of $515.50 has no transaction record** (found by SQL) | The first account's balance cannot be rebuilt from its history, an audit gap |
 
 Also observed: an expired session shows "An internal error has occurred" instead of sending the user
 to the login page. No data leaks, but it's a poor experience.
@@ -52,13 +82,17 @@ to the login page. No data leaks, but it's a poor experience.
 
 ```
 ├── .github/workflows/playwright.yml   # CI: 3 browsers in parallel, smoke on PRs, full nightly
-├── playwright.config.ts                # browsers, retries, reporters, traces, baseURL
+├── playwright.config.ts                # projects (3 browsers + api), retries, reporters, traces, baseURL
 ├── src/
 │   ├── pages/        # Page Objects – one class per screen, all locators live here
-│   ├── fixtures/     # Custom fixtures – registered customer, logged-in page, page objects
+│   ├── api/          # ParaBankApi – REST client used by the API and SQL tests
+│   ├── db/           # LedgerDb – in-memory SQLite ledger and the reconciliation queries
+│   ├── fixtures/     # Custom fixtures – registered customer, logged-in page, page objects, API client
 │   ├── data/         # Test data factories (Faker) + expected UI messages
 │   └── utils/        # money.ts – currency parsing/formatting in integer cents
-└── tests/            # Spec files grouped by feature
+├── tests/            # Spec files grouped by feature (accounts, auth, billpay, transfers, api, sql)
+├── METRICS.md        # results of every CI run
+└── FLAKY_TESTS.md    # investigated failures: symptom, root cause, fix, lesson
 ```
 
 ## Getting started
@@ -74,6 +108,7 @@ npm test                        # full suite, all browsers
 | `npm run test:smoke` | Only `@smoke` tests (fast critical-path check) |
 | `npm run test:regression` | All `@regression` tests |
 | `npm run test:chromium` | Only Chromium |
+| `npx playwright test --project=api` | Only the API and SQL tests (no browser needed) |
 | `npm run test:headed` | Watch the browser while tests run |
 | `npm run test:ui` | Playwright UI mode (best for debugging) |
 | `npm run report` | Open the last HTML report |
@@ -94,9 +129,34 @@ To point at another environment: `BASE_URL=https://staging.example.com/parabank/
 
 `.github/workflows/playwright.yml` runs on every push, pull request, nightly at 02:30 UTC, and manually:
 
-- Chromium, Firefox and WebKit run as **parallel matrix jobs**.
+- Chromium, Firefox, WebKit and the API/SQL project run as **4 parallel matrix jobs**, each against
+  its own ParaBank Docker container (the public demo rate-limits GitHub's runners, FLAKY_TESTS.md #3).
 - **Pull requests run the `@smoke` suite** as a fast quality gate. Pushes to `main` and the nightly run do full regression.
 - HTML reports are uploaded as artifacts, and traces/videos are uploaded when a job fails.
+
+## Sample output
+
+From CI run [50808932394](https://github.com/VedantsinghRajput/ledger-integrity-e2e/actions/runs/50808932394):
+
+```
+api       10 passed (1.7s)
+chromium  30 passed (37.2s)
+firefox   30 passed (52.6s)
+webkit    30 passed (50.5s)
+```
+
+The full HTML report of each job is attached to the run as the `playwright-report-<project>` artifact.
+
+## Known limitations
+
+- CI tests a private ParaBank container, not the public site. Local runs default to the public demo,
+  which can rate-limit or reset its data. Run the container locally for stable results:
+  `docker run -d -p 8080:8080 parasoft/parabank` then `BASE_URL=http://localhost:8080/parabank/ npm test`.
+- One worker per job. Parallel registrations on a fresh container returned "Error!" (FLAKY_TESTS.md #4),
+  so parallelism comes from the 4 CI jobs instead.
+- The SQL checks run on data read through the REST API, not on ParaBank's own database, so they
+  verify what the API reports.
+- `node:sqlite` is marked experimental in Node 22 and prints a warning; the results are not affected.
 
 ## Note about the target app
 
