@@ -16,6 +16,14 @@ export function toCents(text: string): number {
   return negative ? -cents : cents;
 }
 
+/**
+ * 515.5 -> 51550. For numbers that come from ParaBank's JSON API.
+ * Math.round removes floating point noise such as 19.99 * 100 = 1998.9999999999998.
+ */
+export function dollarsToCents(dollars: number): number {
+  return Math.round(dollars * 100);
+}
+
 /** 123456 -> "1234.56" (the format ParaBank's amount inputs expect) */
 export function centsToInput(cents: number): string {
   return (cents / 100).toFixed(2);

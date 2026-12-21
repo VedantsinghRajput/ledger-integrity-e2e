@@ -34,8 +34,15 @@ export default defineConfig({
   },
 
   projects: [
-    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
-    { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
-    { name: 'webkit', use: { ...devices['Desktop Safari'] } },
+    // UI tests run in all three browsers. API and SQL tests need no browser, so they are skipped here.
+    { name: 'chromium', use: { ...devices['Desktop Chrome'] }, testIgnore: /tests[\\/](api|sql)[\\/]/ },
+    { name: 'firefox', use: { ...devices['Desktop Firefox'] }, testIgnore: /tests[\\/](api|sql)[\\/]/ },
+    { name: 'webkit', use: { ...devices['Desktop Safari'] }, testIgnore: /tests[\\/](api|sql)[\\/]/ },
+    // API and SQL tests run once, with no browser. ParaBank returns XML unless asked for JSON.
+    {
+      name: 'api',
+      testMatch: /tests[\\/](api|sql)[\\/].*\.spec\.ts/,
+      use: { extraHTTPHeaders: { Accept: 'application/json' } },
+    },
   ],
 });

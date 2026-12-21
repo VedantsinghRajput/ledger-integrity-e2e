@@ -17,7 +17,8 @@ jobs:
     strategy:
       fail-fast: false # one browser failing should not cancel the others
       matrix:
-        browser: [chromium, firefox, webkit]
+        # 'api' is the Playwright project with the API and SQL tests (no browser needed)
+        browser: [chromium, firefox, webkit, api]
 
     # CI tests a private copy of ParaBank (Parasoft's official Docker image) instead of the
     # shared public demo, which rate-limits GitHub's runners (Cloudflare Error 1015).
@@ -46,6 +47,7 @@ jobs:
         run: npm run typecheck
 
       - name: Install Playwright browser
+        if: ${{ matrix.browser != 'api' }}
         run: npx playwright install --with-deps ${{ matrix.browser }}
 
       # The app server inside the container takes a little while to start
