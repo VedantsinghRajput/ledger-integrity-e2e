@@ -80,7 +80,7 @@ test.describe('ParaBank REST API', () => {
         type: 'known-defect',
         description:
           'The transfer endpoint accepts amount=-5.00 and moves $5 the wrong way (into the "from" account). ' +
-          'Same root cause as the negative Bill Pay defect found through the UI.',
+          'Similar to the negative Bill Pay defect found through the UI.',
       });
       test.fail();
 

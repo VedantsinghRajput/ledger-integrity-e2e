@@ -214,3 +214,32 @@ title is visible and says "Bill Payment Complete".
   that the app has responded first.
 - **`test.fail()` hides how a test fails.** Check *why* a known-defect test fails, or it may be
   failing (or passing) for the wrong reason. The other known-defect tests were checked the same way.
+
+---
+
+## 6. SQL reconciliation test failed with "FOREIGN KEY constraint failed"
+
+**Date found:** 2026-12-21 (caught in a local run against a ParaBank Docker container, before commit)
+**Classification:** Test (a bug in the test's own database schema)
+
+### Symptom
+
+The new test "balances change exactly by the transactions recorded" failed on its second load of
+the ledger with `Error: FOREIGN KEY constraint failed` at `DELETE FROM accounts`.
+
+### Root cause
+
+`node:sqlite` turns foreign key checks on by default. The `balance_snapshots` table referenced
+`accounts(id)`, so deleting the accounts to reload fresh data was refused while a snapshot existed.
+The snapshot has to outlive the reload, because comparing "before" and "after" is its whole purpose.
+
+### Fix
+
+Removed the foreign key from `balance_snapshots` (with a comment saying why). The other tables keep
+theirs, since a transaction must always belong to a loaded account.
+
+### Lessons
+
+- Check that a SQL check can fail before trusting that it passes. Each query in `src/db/LedgerDb.ts`
+  was run once on hand-made bad data (a debit with no matching credit, a balance change with no
+  transaction) to confirm it reports the problem.
